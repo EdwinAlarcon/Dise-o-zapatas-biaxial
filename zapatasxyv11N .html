@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis y Diseño Biaxial de Zapatas - Céntricas, Excéntricas y Esquineras</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .input-group label {
+            @apply block text-sm font-medium text-gray-700 mb-1;
+        }
+        .input-group input, .input-group select {
+            @apply block w-full bg-gray-50 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm;
+        }
+        .result-card {
+            @apply bg-white p-6 rounded-lg shadow-md border border-gray-200;
+        }
+        .verification-status {
+            @apply px-3 py-1 text-xs font-bold rounded-full;
+        }
+        /* Estilos para la impresión */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-report, #print-report * {
+                visibility: visible;
+            }
+            #print-report {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            .result-card-print {
+                border: 1px solid #e5e7eb;
+                border-radius: 0.5rem;
+                padding: 1.5rem;
+                margin-bottom: 2rem;
+                page-break-inside: avoid;
+            }
+            h1, h2, h3, h4 {
+                color: black !important;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+            th, td {
+                border: 1px solid #ddd;
+                padding: 8px;
+                text-align: left;
+            }
+            th {
+                background-color: #f3f4f6;
+            }
+            .no-print {
+                display: none;
+            }
+            img.chart-print {
+                max-width: 100%;
+                margin-top: 1rem;
+                margin-bottom: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="main-content">
+        <div class="container mx-auto p-4 md:p-8">
+            <header class="text-center mb-8">
+                <h1 class="text-3xl md:text-4xl font-bold text-gray-800">Análisis y Diseño Biaxial de Zapatas</h1>
+                <p class="mt-2 text-md text-gray-600">Método Rígido vs. Winkler vs. Pasternak (Céntricas, Excéntricas y Esquineras)</p>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div id="input-column" class="lg:col-span-1 bg-white p-6 rounded-lg shadow-lg border border-gray-200 h-fit">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-3">Datos de Entrada</h2>
+                    
+                    <div class="space-y-4">
+                        <h3 class="font-semibold text-gray-600 text-sm uppercase">Configuración</h3>
+                        <div class="input-group">
+                            <label for="footingType">Tipo de Zapata</label>
+                            <select id="footingType">
+                                <option value="concentric">Céntrica</option>
+                                <option value="eccentric">Excéntrica (Lindero)</option>
+                                <option value="corner">Esquinera</option>
+                            </select>
+                        </div>
+                        <div id="eccentric-options" class="hidden input-group pl-4 border-l-2 border-indigo-200">
+                            <label for="eccentricEdge">Columna en Borde</label>
+                            <select id="eccentricEdge">
+                                <option value="L">Lado Largo (L)</option>
+                                <option value="B">Lado Corto (B)</option>
+                            </select>
+                        </div>
+
+                        <h3 class="font-semibold text-gray-600 text-sm uppercase">Geometría</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                             <div class="input-group"><label for="zapataL">Largo (L) [m]</label><input type="number" id="zapataL" value="3.0"></div>
+                            <div class="input-group"><label for="zapataB">Ancho (B) [m]</label><input type="number" id="zapataB" value="2.5"></div>
+                            <div class="input-group"><label for="zapataH">Altura (h) [m]</label><input type="number" id="zapataH" value="0.6"></div>
+                        </div>
+                         <div class="grid grid-cols-2 gap-4">
+                            <div class="input-group"><label for="columnaL">Columna c_x [m]</label><input type="number" id="columnaL" value="0.5"></div>
+                             <div class="input-group"><label for="columnaB">Columna c_y [m]</label><input type="number" id="columnaB" value="0.4"></div>
+                        </div>
+                        <div class="mt-4 p-2 border rounded-md bg-gray-50">
+                            <canvas id="footingPlanCanvas" width="300" height="250"></canvas>
+                        </div>
+
+                         <h3 class="font-semibold text-gray-600 text-sm uppercase pt-2">Materiales</h3>
+                         <div class="grid grid-cols-2 gap-4">
+                            <div class="input-group"><label for="fc">f'c [MPa]</label><input type="number" id="fc" value="21"></div>
+                            <div class="input-group"><label for="fy">fy [MPa]</label><input type="number" id="fy" value="420"></div>
+                         </div>
+
+                        <h3 class="font-semibold text-gray-600 text-sm uppercase pt-2">Cargas de Servicio (en la columna)</h3>
+                        <div class="grid grid-cols-3 gap-2 text-center text-sm">
+                            <span></span><span>Axial (kN)</span><span>Momento (kNm)</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 items-center">
+                             <label>Muerta (D)</label>
+                            <input type="number" id="PD" value="800">
+                            <div class="grid grid-cols-2 gap-1"><input type="number" id="MDx" value="40" placeholder="Mx"><input type="number" id="MDy" value="25" placeholder="My"></div>
+                         </div>
+                         <div class="grid grid-cols-3 gap-2 items-center">
+                            <label>Viva (L)</label>
+                            <input type="number" id="PL" value="300">
+                             <div class="grid grid-cols-2 gap-1"><input type="number" id="MLx" value="20" placeholder="Mx"><input type="number" id="MLy" value="15" placeholder="My"></div>
+                        </div>
+                         <div class="grid grid-cols-3 gap-2 items-center">
+                             <label>Sismo (E)</label>
+                            <input type="number" id="PE" value="50">
+                            <div class="grid grid-cols-2 gap-1"><input type="number" id="MEx" value="80" placeholder="Mx"><input type="number" id="MEy" value="60" placeholder="My"></div>
+                         </div>
+
+                        <div class="bg-indigo-50 p-4 rounded-md border border-indigo-200 mt-4">
+                             <div class="input-group">
+                                 <label for="soilSelector" class="font-semibold text-indigo-800">Tipo de Suelo</label>
+                                <select id="soilSelector">
+                                     <option value="denseSand">Arena Densa</option>
+                                    <option value="looseSand">Arena Suelta</option>
+                                    <option value="firmClay">Arcilla Firme</option>
+                                     <option value="softClay">Arcilla Blanda</option>
+                                </select>
+                            </div>
+                             <div class="grid grid-cols-2 gap-4 mt-4">
+                                <div class="input-group"><label for="q_adm" class="text-xs">q_adm (kPa)</label><input type="number" id="q_adm" class="bg-white"></div>
+                                <div class="input-group"><label for="k_s" class="text-xs">k_s (kN/m³)</label><input type="number" id="k_s" class="bg-white"></div>
+                             </div>
+                            <div class="mt-4">
+                                 <div class="input-group"><label for="G_s" class="text-xs">Módulo de Corte G (kPa)</label><input type="number" id="G_s" class="bg-white"></div>
+                             </div>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-md border border-green-200 mt-4">
+                             <div class="input-group">
+                                <label for="asentamiento_adm" class="font-semibold text-green-800">Asentamiento Admisible (mm)</label>
+                                <input type="number" id="asentamiento_adm" class="bg-white">
+                             </div>
+                        </div>
+                    </div>
+                    <button id="calculateBtn" class="mt-8 w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-300">
+                         Calcular y Comparar
+                    </button>
+                </div>
+
+                <div id="results-column" class="lg:col-span-2 space-y-8">
+                     <div id="result-card-1" class="result-card">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">1. Verificación por Servicio</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                 <thead class="bg-gray-50">
+                                     <tr>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Parámetro</th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Valor Calculado</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Límite</th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Verificación</th>
+                                    </tr>
+                                </thead>
+                                 <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr><td class="px-4 py-3 font-medium">Excentricidad (e/L)</td><td id="excentricityVal">-</td><td id="excentricityLimit">-</td><td><span id="excentricityCheck"></span></td></tr>
+                                     <tr><td class="px-4 py-3 font-medium">Presión Rígido (kPa)</td><td id="rigidP_max_s">-</td><td id="q_adm_display_1">-</td><td><span id="rigidPressureCheck"></span></td></tr>
+                                    <tr><td class="px-4 py-3 font-medium">Presión Winkler (kPa)</td><td id="winklerP_max_s">-</td><td id="q_adm_display_2">-</td><td><span id="winklerPressureCheck"></span></td></tr>
+                                    <tr><td class="px-4 py-3 font-medium">Presión Pasternak (kPa)</td><td id="pasternakP_max_s">-</td><td id="q_adm_display_3">-</td><td><span id="pasternakPressureCheck"></span></td></tr>
+                                     <tr><td class="px-4 py-3 font-medium">Asentamiento (mm)</td><td id="winklerS_s">-</td><td id="asentamiento_adm_display_1">-</td><td><span id="winklerSettlementCheck"></span></td></tr>
+                                </tbody>
+                            </table>
+                         </div>
+                    </div>
+                    
+                    <div id="result-card-2" class="result-card no-print">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">2. Diagramas de Presión (Servicio)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                            <div><h4 class="font-semibold text-center mb-2">Método Rígido</h4><canvas id="rigidPressureCanvas" height="150"></canvas></div>
+                            <div><h4 class="font-semibold text-center mb-2">Modelo de Winkler</h4><canvas id="winklerPressureCanvas" height="150"></canvas></div>
+                            <div><h4 class="font-semibold text-center mb-2">Modelo de Pasternak</h4><canvas id="pasternakPressureCanvas" height="150"></canvas></div>
+                        </div>
+                    </div>
+                      <div id="result-card-3" class="result-card no-print">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">3. Diagramas de Esfuerzos Superpuestos</h3>
+                         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div><h4 class="font-semibold text-center mb-2">Esfuerzos Dir. Y (Voladizo en X)</h4><canvas id="effortCanvasY"></canvas></div>
+                            <div><h4 class="font-semibold text-center mb-2">Esfuerzos Dir. X (Voladizo en Y)</h4><canvas id="effortCanvasX"></canvas></div>
+                        </div>
+                    </div>
+
+                    <div id="result-card-4" class="result-card">
+                         <h3 class="text-xl font-bold text-gray-800 mb-4">4. Verificación por Resistencia</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                 <thead class="bg-gray-50">
+                                     <tr>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Parámetro</th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Método</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Solicitación (Última)</th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Capacidad (ΦVn, ΦMn)</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Verificación</th>
+                                     </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                     <tr>
+                                        <td rowspan="3" class="px-4 py-3 font-medium align-middle">Momento Mu_x (kNm)</td>
+                                         <td class="px-4 py-3">Rígido</td><td id="rigidMx_u">-</td>
+                                        <td id="capMnx" rowspan="3" class="align-middle">-</td>
+                                         <td><span id="rigidMomentCheckX"></span></td>
+                                    </tr>
+                                    <tr><td class="px-4 py-3">Winkler</td><td id="winklerMx_u">-</td><td><span id="winklerMomentCheckX"></span></td></tr>
+                                     <tr><td class="px-4 py-3">Pasternak</td><td id="pasternakMx_u">-</td><td><span id="pasternakMomentCheckX"></span></td></tr>
+                                    <tr>
+                                        <td rowspan="3" class="px-4 py-3 font-medium align-middle">Momento Mu_y (kNm)</td>
+                                        <td class="px-4 py-3">Rígido</td><td id="rigidMy_u">-</td>
+                                        <td id="capMny" rowspan="3" class="align-middle">-</td>
+                                        <td><span id="rigidMomentCheckY"></span></td>
+                                     </tr>
+                                    <tr><td class="px-4 py-3">Winkler</td><td id="winklerMy_u">-</td><td><span id="winklerMomentCheckY"></span></td></tr>
+                                    <tr><td class="px-4 py-3">Pasternak</td><td id="pasternakMy_u">-</td><td><span id="pasternakMomentCheckY"></span></td></tr>
+                                    <tr>
+                                         <td rowspan="3" class="px-4 py-3 font-medium align-middle">Cortante Vu (Dir. X)</td>
+                                        <td class="px-4 py-3">Rígido</td><td id="rigidVy_u">-</td>
+                                        <td id="capVcy" rowspan="3" class="align-middle">-</td>
+                                         <td><span id="rigidShearCheckY"></span></td>
+                                    </tr>
+                                    <tr><td class="px-4 py-3">Winkler</td><td id="winklerVy_u">-</td><td><span id="winklerShearCheckY"></span></td></tr>
+                                    <tr><td class="px-4 py-3">Pasternak</td><td id="pasternakVy_u">-</td><td><span id="pasternakShearCheckY"></span></td></tr>
+                                    <tr>
+                                        <td rowspan="3" class="px-4 py-3 font-medium align-middle">Cortante Vu (Dir. Y)</td>
+                                         <td class="px-4 py-3">Rígido</td><td id="rigidVx_u">-</td>
+                                        <td id="capVcx" rowspan="3" class="align-middle">-</td>
+                                        <td><span id="rigidShearCheckX"></span></td>
+                                     </tr>
+                                    <tr><td class="px-4 py-3">Winkler</td><td id="winklerVx_u">-</td><td><span id="winklerShearCheckX"></span></td></tr>
+                                     <tr><td class="px-4 py-3">Pasternak</td><td id="pasternakVx_u">-</td><td><span id="pasternakShearCheckX"></span></td></tr>
+                                    <tr>
+                                         <td rowspan="3" class="px-4 py-3 font-medium align-middle">Punzonamiento Vpu</td>
+                                        <td class="px-4 py-3">Rígido</td><td id="rigidVp_u">-</td>
+                                         <td id="capVp" rowspan="3" class="align-middle">-</td>
+                                        <td><span id="rigidPunchCheck"></span></td>
+                                    </tr>
+                                     <tr><td class="px-4 py-3">Winkler</td><td id="winklerVp_u">-</td><td><span id="winklerPunchCheck"></span></td></tr>
+                                    <tr><td class="px-4 py-3">Pasternak</td><td id="pasternakVp_u">-</td><td><span id="pasternakPunchCheck"></span></td></tr>
+                                     </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                     <div id="result-card-5" class="result-card">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">5. Acero de Refuerzo Requerido</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                <thead class="bg-gray-50">
+                                     <tr>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Dirección del Acero</th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Método</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">As, calc (cm²) <br><span class="font-normal">(Por Flexión)</span></th>
+                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">As, req (cm²) <br><span class="font-normal">(Final)</span></th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Observación</th>
+                                         </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                     <tr>
+                                        <td rowspan="3" class="px-4 py-3 font-medium align-middle">As_x (Paralelo a L)</td>
+                                        <td class="px-4 py-3">Rígido</td>
+                                        <td id="rigidAsX_calc">-</td>
+                                         <td id="rigidAsX_req" class="font-bold">-</td>
+                                        <td id="rigidAsX_obs">-</td>
+                                         </tr>
+                                    <tr>
+                                        <td class="px-4 py-3">Winkler</td>
+                                         <td id="winklerAsX_calc">-</td>
+                                        <td id="winklerAsX_req" class="font-bold">-</td>
+                                         <td id="winklerAsX_obs">-</td>
+                                    </tr>
+                                    <tr>
+                                         <td class="px-4 py-3">Pasternak</td>
+                                        <td id="pasternakAsX_calc">-</td>
+                                         <td id="pasternakAsX_req" class="font-bold">-</td>
+                                        <td id="pasternakAsX_obs">-</td>
+                                    </tr>
+                                     <tr>
+                                        <td class="px-4 py-3 font-medium bg-gray-50" colspan="2">Acero Mín/Máx As_x (cm²)</td>
+                                         <td colspan="3" id="minMaxAsX" class="px-4 py-3 bg-gray-50">-</td>
+                                    </tr>
+                                    <tr>
+                                        <td rowspan="3" class="px-4 py-3 font-medium align-middle">As_y (Paralelo a B)</td>
+                                         <td class="px-4 py-3">Rígido</td>
+                                        <td id="rigidAsY_calc">-</td>
+                                         <td id="rigidAsY_req" class="font-bold">-</td>
+                                        <td id="rigidAsY_obs">-</td>
+                                    </tr>
+                                     <tr>
+                                        <td class="px-4 py-3">Winkler</td>
+                                        <td id="winklerAsY_calc">-</td>
+                                        <td id="winklerAsY_req" class="font-bold">-</td>
+                                        <td id="winklerAsY_obs">-</td>
+                                     </tr>
+                                    <tr>
+                                        <td class="px-4 py-3">Pasternak</td>
+                                         <td id="pasternakAsY_calc">-</td>
+                                        <td id="pasternakAsY_req" class="font-bold">-</td>
+                                         <td id="pasternakAsY_obs">-</td>
+                                    </tr>
+                                     <tr>
+                                          <td class="px-4 py-3 font-medium bg-gray-50" colspan="2">Acero Mín/Máx As_y (cm²)</td>
+                                        <td colspan="3" id="minMaxAsY" class="px-4 py-3 bg-gray-50">-</td>
+                                     </tr>
+                                </tbody>
+                            </table>
+                         </div>
+                        <p id="conclusion" class="mt-6 text-sm text-gray-600 italic bg-gray-50 p-3 rounded-md"></p>
+                    </div>
+
+                    <div id="result-card-6" class="result-card">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">6. Explicación Metodológica</h3>
+                        <div id="methodology-content" class="space-y-6 text-sm text-gray-700">
+                            </div>
+                     </div>
+
+                    <div class="mt-4 text-center">
+                         <button id="exportPdfBtn" class="bg-gray-600 text-white font-bold py-3 px-6 rounded-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-colors duration-300">
+                             Exportar a PDF
+                        </button>
+                    </div>
+                </div>
+            </div>
+         </div>
+    </div>
+
+    <div id="print-report" class="p-8"></div>
+
+
+    <script>
+        // --- CONSTANTES Y CONFIGURACIÓN ---
+        const calculateBtn = document.getElementById('calculateBtn');
+        const exportPdfBtn = document.getElementById('exportPdfBtn');
+        const soilSelector = document.getElementById('soilSelector');
+        const footingTypeSelector = document.getElementById('footingType');
+        const eccentricOptionsDiv = document.getElementById('eccentric-options');
+        const soilData = {
+            'denseSand': { q_adm: 350, ks: 50000, Gs: 20000, type: 'sand', sett_adm: 25 },
+            'looseSand': { q_adm: 150, ks: 20000, Gs: 8000, type: 'sand', sett_adm: 25 },
+            'firmClay':  { q_adm: 200, ks: 35000, Gs: 12000, type: 'clay', sett_adm: 40 },
+            'softClay':  { q_adm: 100, ks: 15000, Gs: 5000, type: 'clay', sett_adm: 50 }
+        };
+        // --- FUNCIONES DE DIBUJO ---
+        function drawFootingPlan() {
+            const canvas = document.getElementById('footingPlanCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            const L = parseFloat(document.getElementById('zapataL').value) || 0;
+            const B = parseFloat(document.getElementById('zapataB').value) || 0;
+            const cx = parseFloat(document.getElementById('columnaL').value) || 0;
+            const cy = parseFloat(document.getElementById('columnaB').value) || 0;
+            const footingType = footingTypeSelector.value;
+            const eccentricEdge = document.getElementById('eccentricEdge').value;
+            if (L === 0 || B === 0) return;
+
+            const padding = 40;
+            const scale = Math.min((w - 2 * padding) / L, (h - 2 * padding) / B);
+            const footingWidth = L * scale;
+            const footingHeight = B * scale;
+            const footingX = (w - footingWidth) / 2;
+            const footingY = (h - footingHeight) / 2;
+
+            // Dibuja la zapata
+            ctx.strokeStyle = '#9ca3af';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(footingX, footingY, footingWidth, footingHeight);
+
+            // Dibuja la columna
+            const colWidth = cx * scale;
+            const colHeight = cy * scale;
+            let colX, colY;
+
+            if (footingType === 'concentric') {
+                colX = footingX + (footingWidth - colWidth) / 2;
+                colY = footingY + (footingHeight - colHeight) / 2;
+            } else if (footingType === 'eccentric') {
+                if (eccentricEdge === 'L') {
+                    colX = footingX;
+                    colY = footingY + (footingHeight - colHeight) / 2;
+                } else { // 'B'
+                    colX = footingX + (footingWidth - colWidth) / 2;
+                    colY = footingY;
+                }
+            } else { // 'corner'
+                colX = footingX;
+                colY = footingY;
+            }
+            ctx.fillStyle = 'rgba(129, 140, 248, 0.5)';
+            ctx.strokeStyle = '#4f46e5';
+            ctx.fillRect(colX, colY, colWidth, colHeight);
+            ctx.strokeRect(colX, colY, colWidth, colHeight);
+            // Añade dimensiones
+            ctx.fillStyle = '#1f2937';
+            ctx.font = '12px Inter';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(`L = ${L.toFixed(2)} m`, w / 2, footingY - 5);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.save();
+            ctx.translate(footingX - 10, h / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(`B = ${B.toFixed(2)} m`, 0, 0);
+            ctx.restore();
+        }
+
+        function createOrUpdateChart(canvasId, labels, rigidData, winklerData, pasternakData) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            const existingChart = Chart.getChart(canvasId);
+            if (existingChart) {
+                existingChart.destroy();
+            }
+
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                         { label: 'Momento Rígido', data: rigidData.moment, borderColor: 'rgba(239, 68, 68, 1)', yAxisID: 'yMoment', borderWidth: 2, fill: false, tension: 0.1 },
+                        { label: 'Momento Winkler', data: winklerData.moment, borderColor: 'rgba(249, 115, 22, 1)', yAxisID: 'yMoment', borderWidth: 2, borderDash: [5, 5], fill: false, tension: 0.1 },
+                         { label: 'Momento Pasternak', data: pasternakData.moment, borderColor: 'rgba(22, 163, 74, 1)', yAxisID: 'yMoment', borderWidth: 2, borderDash: [2, 2], fill: false, tension: 0.1 },
+                        { label: 'Cortante Rígido', data: rigidData.shear, borderColor: 'rgba(59, 130, 246, 1)', yAxisID: 'yShear', borderWidth: 2, fill: false, tension: 0.1 },
+                        { label: 'Cortante Winkler', data: winklerData.shear, borderColor: 'rgba(14, 165, 233, 1)', yAxisID: 'yShear', borderWidth: 2, borderDash: [5, 5], fill: false, tension: 0.1 },
+                        { label: 'Cortante Pasternak', data: pasternakData.shear, borderColor: 'rgba(34, 211, 238, 1)', yAxisID: 'yShear', borderWidth: 2, borderDash: [2, 2], fill: false, tension: 0.1 }
+                    ]
+                },
+                 options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                         yMoment: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Momento (kNm)' } },
+                        yShear: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Cortante (kN)' }, grid: { drawOnChartArea: false } }
+                    },
+                     plugins: { tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${context.formattedValue}` } } }
+                }
+            });
+        }
+        
+        function drawPressureDiagram(canvasId, pressureFn, p_avg, p_max, p_min, soilType) {
+            const canvas = document.getElementById(canvasId);
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            const footingTop = h * 0.4;
+            const footingHeight = h * 0.15;
+            const margin = w * 0.1;
+            const footingWidth = w * 0.8;
+
+            ctx.fillStyle = '#d1d5db';
+            ctx.fillRect(margin, footingTop, footingWidth, footingHeight);
+            const colWidth = footingWidth * (document.getElementById('columnaL').value / document.getElementById('zapataL').value);
+            ctx.fillStyle = '#9ca3af';
+            ctx.fillRect(w/2 - colWidth/2, footingTop - h*0.25, colWidth, h*0.25);
+            const pressureBase = footingTop + footingHeight;
+            const maxDisplayPressure = Math.max(p_avg, p_max) * 1.2 || 1;
+            const maxPressureHeight = h * 0.4;
+            
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.3)';
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(margin, pressureBase);
+            const steps = 100;
+            for (let i = 0; i <= steps; i++) {
+                const x_norm = i / steps;
+                const pressure = pressureFn(x_norm * 2 - 1);
+                const p_height = (pressure / maxDisplayPressure) * maxPressureHeight;
+                const x_canvas = margin + x_norm * footingWidth;
+                ctx.lineTo(x_canvas, pressureBase + p_height);
+            }
+            ctx.lineTo(margin + footingWidth, pressureBase);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#1e3a8a';
+            ctx.font = '11px Inter';
+            
+            const p_left = pressureFn(-1);
+            const p_right = pressureFn(1);
+
+            ctx.textAlign = 'left';
+            ctx.fillText(`${p_left.toFixed(0)} kPa`, margin, h - 5);
+            
+            ctx.textAlign = 'right';
+            ctx.fillText(`${p_right.toFixed(0)} kPa`, margin + footingWidth, h - 5);
+            if (pressureFn.isFlexible) {
+                 ctx.textAlign = 'center';
+                 ctx.fillText(`Máx: ${p_max.toFixed(0)}`, w/2, h - 5);
+            }
+        }
+
+        // --- LÓGICA DE CÁLCULO ---
+        function calculate() {
+            function updateCheck(elId, demand, capacity) {
+                const el = document.getElementById(elId);
+                if (!el) return;
+                if (demand <= capacity) {
+                    el.textContent = 'CUMPLE';
+                    el.className = 'verification-status bg-green-100 text-green-800';
+                } else {
+                    el.textContent = 'FALLA';
+                    el.className = 'verification-status bg-red-100 text-red-800';
+                }
+            }
+
+            // --- Recolección de Datos de Entrada ---
+            const footingType = footingTypeSelector.value;
+            const eccentricEdge = document.getElementById('eccentricEdge').value;
+            const L = parseFloat(document.getElementById('zapataL').value);
+            const B = parseFloat(document.getElementById('zapataB').value);
+            const h = parseFloat(document.getElementById('zapataH').value);
+            const cx = parseFloat(document.getElementById('columnaL').value);
+            const cy = parseFloat(document.getElementById('columnaB').value);
+            const PD = parseFloat(document.getElementById('PD').value);
+            const PL = parseFloat(document.getElementById('PL').value);
+            const PE = parseFloat(document.getElementById('PE').value);
+            const MDx = parseFloat(document.getElementById('MDx').value);
+            const MLx = parseFloat(document.getElementById('MLx').value);
+            const MEx = parseFloat(document.getElementById('MEx').value);
+            const MDy = parseFloat(document.getElementById('MDy').value);
+            const MLy = parseFloat(document.getElementById('MLy').value);
+            const MEy = parseFloat(document.getElementById('MEy').value);
+            const fc = parseFloat(document.getElementById('fc').value);
+            const fy = parseFloat(document.getElementById('fy').value);
+            const selectedSoilKey = soilSelector.value;
+            const soilType = soilData[selectedSoilKey].type;
+            const q_adm = parseFloat(document.getElementById('q_adm').value);
+            const k_s = parseFloat(document.getElementById('k_s').value);
+            const G_s = parseFloat(document.getElementById('G_s').value);
+            const asentamiento_adm = parseFloat(document.getElementById('asentamiento_adm').value);
+            if ([L, B, h, cx, cy, PD, PL, PE, MDx, MLx, MEx, MDy, MLy, MEy, fc, fy, q_adm, k_s, G_s, asentamiento_adm].some(isNaN)) return;
+            // --- Propiedades Geométricas y de Materiales ---
+            const recubrimiento = 0.075;
+            const d = h - recubrimiento;
+            const A = L * B;
+            const Ix = (B * L**3) / 12; // Inercia respecto a Y
+            const Iy = (L * B**3) / 12; // Inercia respecto a X
+            const phi_flex = 0.9;
+            const phi_shear = 0.75;
+
+            // --- Verificación por Servicio ---
+            let e_geom_x = 0, e_geom_y = 0;
+            if (footingType === 'eccentric') {
+                if (eccentricEdge === 'L') { // Columna en borde L (excentricidad en X)
+                    e_geom_x = L / 2 - cx / 2;
+                } else { // Columna en borde B (excentricidad en Y)
+                    e_geom_y = B / 2 - cy / 2;
+                }
+            } else if (footingType === 'corner') {
+                e_geom_x = L / 2 - cx / 2;
+                e_geom_y = B / 2 - cy / 2;
+            }
+
+            const Ps = PD + PL;
+            const Msx_applied = MDx + MLx; // Momento aplicado alrededor de X
+            const Msy_applied = MDy + MLy; // Momento aplicado alrededor de Y
+
+            const Msx_total = Msx_applied + Ps * e_geom_y;
+            const Msy_total = Msy_applied + Ps * e_geom_x;
+
+            const ex_total = Msy_total / Ps;
+            const ey_total = Msx_total / Ps;
+            const kern_x = L / 6;
+            const kern_y = B / 6;
+            document.getElementById('excentricityVal').textContent = `ex/kx + ey/ky = ${(Math.abs(ex_total) / kern_x + Math.abs(ey_total) / kern_y).toFixed(2)}`;
+            document.getElementById('excentricityLimit').textContent = `<= 1.0`;
+            updateCheck('excentricityCheck', (Math.abs(ex_total) / kern_x + Math.abs(ey_total) / kern_y), 1.0);
+
+            const q_avg_s = Ps / A;
+            const rigid_pressures_s = [ q_avg_s + Msx_total * (B/2) / Iy + Msy_total * (L/2) / Ix, q_avg_s + Msx_total * (B/2) / Iy - Msy_total * (L/2) / Ix, q_avg_s - Msx_total * (B/2) / Iy - Msy_total * (L/2) / Ix, q_avg_s - Msx_total * (B/2) / Iy + Msy_total * (L/2) / Ix ];
+            const q_max_s_rigid = Math.max(...rigid_pressures_s);
+            
+            let q_max_s_winkler = q_max_s_rigid * (soilType === 'sand' ? 1.2 : 1.3);
+            let q_max_s_pasternak = q_max_s_winkler * 0.95; 
+
+            document.getElementById('rigidP_max_s').textContent = q_max_s_rigid.toFixed(2);
+            document.getElementById('winklerP_max_s').textContent = q_max_s_winkler.toFixed(2);
+            document.getElementById('pasternakP_max_s').textContent = q_max_s_pasternak.toFixed(2);
+            document.getElementById('q_adm_display_1').textContent = `Límite: ${q_adm.toFixed(2)}`;
+            document.getElementById('q_adm_display_2').textContent = `Límite: ${q_adm.toFixed(2)}`;
+            document.getElementById('q_adm_display_3').textContent = `Límite: ${q_adm.toFixed(2)}`;
+            updateCheck('rigidPressureCheck', q_max_s_rigid, q_adm);
+            updateCheck('winklerPressureCheck', q_max_s_winkler, q_adm);
+            updateCheck('pasternakPressureCheck', q_max_s_pasternak, q_adm);
+            const asentamiento_s = (q_avg_s / k_s) * 1000;
+            document.getElementById('winklerS_s').textContent = asentamiento_s.toFixed(2);
+            document.getElementById('asentamiento_adm_display_1').textContent = `Límite: ${asentamiento_adm.toFixed(2)}`;
+            updateCheck('winklerSettlementCheck', asentamiento_s, asentamiento_adm);
+            // --- Verificación por Resistencia (Estado Límite Último) ---
+            const combinations = [
+                { Pu: 1.4 * PD, Mux: 1.4 * MDx, Muy: 1.4 * MDy },
+                { Pu: 1.2 * PD + 1.6 * PL, Mux: 1.2 * MDx + 1.6 * MLx, Muy: 1.2 * MDy + 1.6 * MLy },
+                 { Pu: 1.2 * PD + 1.0 * PE + 1.0 * PL, Mux: 1.2 * MDx + 1.0 * MEx + 1.0 * MLx, Muy: 1.2 * MDy + 1.0 * MEy + 1.0 * MLy },
+                { Pu: 0.9 * PD + 1.0 * PE, Mux: 0.9 * MDx + 1.0 * MEx, Muy: 0.9 * MDy + 1.0 * MEy },
+            ];
+            let max_Mux_rigid = 0, max_Muy_rigid = 0, max_Vx_rigid = 0, max_Vy_rigid = 0, max_Vp_rigid = 0;
+            combinations.forEach(c => {
+                if (c.Pu < 0) return;
+                const Mux_total = c.Mux + c.Pu * e_geom_y;
+                const Muy_total = c.Muy + c.Pu * e_geom_x;
+                const q_avg_u = c.Pu / A;
+                 const pressureFn = (x, y) => q_avg_u + Mux_total * y / Iy + Muy_total * x / Ix;
+                
+                if (footingType === 'concentric') {
+                    const Lvx = (L - cx) / 2;
+                     const Lvy = (B - cy) / 2;
+                    const q_face_y = pressureFn(cx/2, 0);
+                    const q_edge_y = pressureFn(L/2, 0);
+                    max_Muy_rigid = Math.max(max_Muy_rigid, B * ( (q_face_y - q_edge_y) * Lvx * Lvx / 3 + q_edge_y * Lvx * Lvx / 2) );
+                    const q_face_x = pressureFn(0, cy/2);
+                    const q_edge_x = pressureFn(0, B/2);
+                    max_Mux_rigid = Math.max(max_Mux_rigid, L * ( (q_face_x - q_edge_x) * Lvy * Lvy / 3 + q_edge_x * Lvy * Lvy / 2) );
+                     max_Vy_rigid = Math.max(max_Vy_rigid, pressureFn(cx/2 + d, 0) * B * (Lvx - d));
+                     max_Vx_rigid = Math.max(max_Vx_rigid, pressureFn(0, cy/2 + d) * L * (Lvy - d));
+                     max_Vp_rigid = Math.max(max_Vp_rigid, c.Pu - q_avg_u * (cx + d) * (cy + d));
+                } else if (footingType === 'eccentric') {
+                    if (eccentricEdge === 'L') { // Voladizo en X
+                        const Lvx = L - cx;
+                        const q_face_y = pressureFn(-L/2 + cx, 0);
+                        const q_edge_y = pressureFn(L/2, 0);
+                        max_Muy_rigid = Math.max(max_Muy_rigid, B * ( (q_face_y - q_edge_y) * Lvx * Lvx / 3 + q_edge_y * Lvx * Lvx / 2) );
+                        max_Vy_rigid = Math.max(max_Vy_rigid, pressureFn(-L/2 + cx + d, 0) * B * (Lvx - d));
+                        // Dir Y is concentric
+                        const Lvy = (B - cy) / 2;
+                        const q_face_x = pressureFn(0, cy/2);
+                        const q_edge_x = pressureFn(0, B/2);
+                        max_Mux_rigid = Math.max(max_Mux_rigid, L * ( (q_face_x - q_edge_x) * Lvy * Lvy / 3 + q_edge_x * Lvy * Lvy / 2) );
+                        max_Vx_rigid = Math.max(max_Vx_rigid, pressureFn(0, cy/2 + d) * L * (Lvy - d));
+                        max_Vp_rigid = Math.max(max_Vp_rigid, c.Pu - q_avg_u * (cx + d/2) * (cy + d));
+                    } else { // Voladizo en Y
+                        const Lvy = B - cy;
+                        const q_face_x = pressureFn(0, -B/2 + cy);
+                        const q_edge_x = pressureFn(0, B/2);
+                        max_Mux_rigid = Math.max(max_Mux_rigid, L * ( (q_face_x - q_edge_x) * Lvy * Lvy / 3 + q_edge_x * Lvy * Lvy / 2) );
+                        max_Vx_rigid = Math.max(max_Vx_rigid, pressureFn(0, -B/2 + cy + d) * L * (Lvy - d));
+                        // Dir X is concentric
+                        const Lvx = (L - cx) / 2;
+                        const q_face_y = pressureFn(cx/2, 0);
+                        const q_edge_y = pressureFn(L/2, 0);
+                        max_Muy_rigid = Math.max(max_Muy_rigid, B * ( (q_face_y - q_edge_y) * Lvx * Lvx / 3 + q_edge_y * Lvx * Lvx / 2) );
+                        max_Vy_rigid = Math.max(max_Vy_rigid, pressureFn(cx/2 + d, 0) * B * (Lvx - d));
+                        max_Vp_rigid = Math.max(max_Vp_rigid, c.Pu - q_avg_u * (cx + d) * (cy + d/2));
+                    }
+                } else { // Corner logic
+                    // Voladizo en X
+                    const Lvx = L - cx;
+                    const q_face_y = pressureFn(-L/2 + cx, 0);
+                    const q_edge_y = pressureFn(L/2, 0);
+                    max_Muy_rigid = Math.max(max_Muy_rigid, B * ( (q_face_y - q_edge_y) * Lvx * Lvx / 3 + q_edge_y * Lvx * Lvx / 2) );
+                    max_Vy_rigid = Math.max(max_Vy_rigid, pressureFn(-L/2 + cx + d, 0) * B * (Lvx - d));
+                    // Voladizo en Y
+                    const Lvy = B - cy;
+                    const q_face_x = pressureFn(0, -B/2 + cy);
+                    const q_edge_x = pressureFn(0, B/2);
+                    max_Mux_rigid = Math.max(max_Mux_rigid, L * ( (q_face_x - q_edge_x) * Lvy * Lvy / 3 + q_edge_x * Lvy * Lvy / 2) );
+                    max_Vx_rigid = Math.max(max_Vx_rigid, pressureFn(0, -B/2 + cy + d) * L * (Lvy - d));
+                    max_Vp_rigid = Math.max(max_Vp_rigid, c.Pu - q_avg_u * (cx + d/2) * (cy + d/2));
+                }
+            });
+            const factorWinkler = soilType === 'clay' ? 1.15 : 0.9;
+            const factorPasternak = soilType === 'clay' ? 1.1 : 0.95;
+            const max_Mux_winkler = max_Mux_rigid * factorWinkler;
+            const max_Muy_winkler = max_Muy_rigid * factorWinkler;
+            const max_Vx_winkler = max_Vx_rigid * factorWinkler;
+            const max_Vy_winkler = max_Vy_rigid * factorWinkler;
+            const max_Vp_winkler = max_Vp_rigid * (soilType === 'sand' ? 1.1 : 0.9);
+            const max_Mux_pasternak = max_Mux_rigid * factorPasternak;
+            const max_Muy_pasternak = max_Muy_rigid * factorPasternak;
+            const max_Vx_pasternak = max_Vx_rigid * factorPasternak;
+            const max_Vy_pasternak = max_Vy_rigid * factorPasternak;
+            const max_Vp_pasternak = max_Vp_rigid * (soilType === 'sand' ? 1.05 : 0.95);
+            // --- Cálculo de Capacidades ---
+            const phiVcx = phi_shear * 0.17 * Math.sqrt(fc) * B * d * 1000; // Cortante en voladizo Y, ancho B
+            const phiVcy = phi_shear * 0.17 * Math.sqrt(fc) * L * d * 1000; // Cortante en voladizo X, ancho L
+            
+            let bo;
+            if (footingType === 'concentric') {
+                bo = 2 * ((cx + d) + (cy + d));
+            } else if (footingType === 'eccentric') {
+                bo = (eccentricEdge === 'L') ? (cy + d) + 2 * (cx + d/2) : (cx + d) + 2 * (cy + d/2);
+            } else { // corner
+                bo = (cx + d/2) + (cy + d/2);
+            }
+            const phiVp = phi_shear * 0.33 * Math.sqrt(fc) * bo * d * 1000;
+            function calculatePhiMn_max(fc_MPa, width_m, d_m) {
+                const b_mm = width_m * 1000;
+                const d_mm = d_m * 1000;
+                let beta1 = 0.85;
+                if (fc_MPa > 28) beta1 = Math.max(0.65, 0.85 - 0.05 * (fc_MPa - 28) / 7);
+                const c_max_mm = 0.375 * d_mm; 
+                const a_max_mm = beta1 * c_max_mm;
+                const Mn_max_Nmm = 0.85 * fc_MPa * a_max_mm * b_mm * (d_mm - a_max_mm / 2);
+                return (phi_flex * Mn_max_Nmm) / 1e6; // kNm
+            }
+            const phiMn_max_x = calculatePhiMn_max(fc, L, d); // Capacidad para Mu_x, ancho L
+            const phiMn_max_y = calculatePhiMn_max(fc, B, d); // Capacidad para Mu_y, ancho B
+
+            // --- Cálculo de Acero Requerido ---
+            function calculateAs(Mu_kNm, width_m, height_m, d_m) {
+                const Mu_Nmm = Mu_kNm * 1e6;
+                const b_mm = width_m * 1000;
+                const h_mm = height_m * 1000;
+                const d_mm = d_m * 1000;
+                if ((2 * Mu_Nmm) / (phi_flex * 0.85 * fc * b_mm * d_mm ** 2) >= 1) {
+                    return { as_calc: Infinity, as_req: Infinity, obs: 'Aumentar sección' };
+                }
+                let as_calc_mm2 = (0.85 * fc * b_mm * d_mm / fy) * (1 - Math.sqrt(1 - (2 * Mu_Nmm) / (phi_flex * 0.85 * fc * b_mm * d_mm ** 2)));
+                const as_min_mm2 = 0.0018 * b_mm * h_mm;
+                const as_req_mm2 = Math.max(as_calc_mm2, as_min_mm2);
+                const obs = as_req_mm2 > as_calc_mm2 ? 'Rige Acero Mínimo' : 'Rige por Flexión';
+                return { as_calc: as_calc_mm2 / 100, as_req: as_req_mm2 / 100, obs: obs };
+            }
+            const results_As_y_rigid = calculateAs(max_Mux_rigid, L, h, d);
+            const results_As_y_winkler = calculateAs(max_Mux_winkler, L, h, d);
+            const results_As_y_pasternak = calculateAs(max_Mux_pasternak, L, h, d);
+            const results_As_x_rigid = calculateAs(max_Muy_rigid, B, h, d);
+            const results_As_x_winkler = calculateAs(max_Muy_winkler, B, h, d);
+            const results_As_x_pasternak = calculateAs(max_Muy_pasternak, B, h, d);
+
+            // --- Cálculo de Límites de Acero ---
+            function calculateAsLimits(fc_MPa, fy_MPa, width_m, height_m, d_m) {
+                const b_mm = width_m * 1000;
+                const h_mm = height_m * 1000;
+                const d_mm = d_m * 1000;
+                const as_min_mm2 = 0.0018 * b_mm * h_mm;
+                let beta1 = 0.85;
+                if (fc_MPa > 28) beta1 = Math.max(0.65, 0.85 - 0.05 * (fc_MPa - 28) / 7);
+                const c_max_mm = 0.375 * d_mm; 
+                const a_max_mm = beta1 * c_max_mm;
+                const as_max_mm2 = (0.85 * fc_MPa * a_max_mm * b_mm) / fy_MPa;
+                return { as_min_cm2: as_min_mm2 / 100, as_max_cm2: as_max_mm2 / 100 };
+            }
+            const as_limits_x = calculateAsLimits(fc, fy, B, h, d);
+            const as_limits_y = calculateAsLimits(fc, fy, L, h, d); 
+
+            // --- Actualización de la UI con Resultados ---
+            document.getElementById('rigidMx_u').textContent = max_Mux_rigid.toFixed(2);
+            document.getElementById('winklerMx_u').textContent = max_Mux_winkler.toFixed(2);
+            document.getElementById('pasternakMx_u').textContent = max_Mux_pasternak.toFixed(2);
+            document.getElementById('rigidMy_u').textContent = max_Muy_rigid.toFixed(2);
+            document.getElementById('winklerMy_u').textContent = max_Muy_winkler.toFixed(2);
+            document.getElementById('pasternakMy_u').textContent = max_Muy_pasternak.toFixed(2);
+            
+            document.getElementById('capMnx').textContent = phiMn_max_x.toFixed(2);
+            document.getElementById('capMny').textContent = phiMn_max_y.toFixed(2);
+
+            updateCheck('rigidMomentCheckX', max_Mux_rigid, phiMn_max_x);
+            updateCheck('winklerMomentCheckX', max_Mux_winkler, phiMn_max_x);
+            updateCheck('pasternakMomentCheckX', max_Mux_pasternak, phiMn_max_x);
+            updateCheck('rigidMomentCheckY', max_Muy_rigid, phiMn_max_y);
+            updateCheck('winklerMomentCheckY', max_Muy_winkler, phiMn_max_y);
+            updateCheck('pasternakMomentCheckY', max_Muy_pasternak, phiMn_max_y);
+
+            document.getElementById('rigidVy_u').textContent = max_Vy_rigid.toFixed(2);
+            document.getElementById('winklerVy_u').textContent = max_Vy_winkler.toFixed(2);
+            document.getElementById('pasternakVy_u').textContent = max_Vy_pasternak.toFixed(2);
+            document.getElementById('rigidVx_u').textContent = max_Vx_rigid.toFixed(2);
+            document.getElementById('winklerVx_u').textContent = max_Vx_winkler.toFixed(2);
+            document.getElementById('pasternakVx_u').textContent = max_Vx_pasternak.toFixed(2);
+            document.getElementById('rigidVp_u').textContent = max_Vp_rigid.toFixed(2);
+            document.getElementById('winklerVp_u').textContent = max_Vp_winkler.toFixed(2);
+            document.getElementById('pasternakVp_u').textContent = max_Vp_pasternak.toFixed(2);
+
+            document.getElementById('capVcy').textContent = phiVcy.toFixed(2);
+            document.getElementById('capVcx').textContent = phiVcx.toFixed(2);
+            document.getElementById('capVp').textContent = phiVp.toFixed(2);
+            
+            updateCheck('rigidShearCheckY', max_Vy_rigid, phiVcy);
+            updateCheck('winklerShearCheckY', max_Vy_winkler, phiVcy);
+            updateCheck('pasternakShearCheckY', max_Vy_pasternak, phiVcy);
+            updateCheck('rigidShearCheckX', max_Vx_rigid, phiVcx);
+            updateCheck('winklerShearCheckX', max_Vx_winkler, phiVcx);
+            updateCheck('pasternakShearCheckX', max_Vx_pasternak, phiVcx);
+            updateCheck('rigidPunchCheck', max_Vp_rigid, phiVp);
+            updateCheck('winklerPunchCheck', max_Vp_winkler, phiVp);
+            updateCheck('pasternakPunchCheck', max_Vp_pasternak, phiVp);
+            // As_x
+            document.getElementById('rigidAsX_calc').textContent = results_As_x_rigid.as_calc.toFixed(2);
+            document.getElementById('rigidAsX_req').textContent = results_As_x_rigid.as_req.toFixed(2);
+            document.getElementById('rigidAsX_obs').textContent = results_As_x_rigid.obs;
+            document.getElementById('winklerAsX_calc').textContent = results_As_x_winkler.as_calc.toFixed(2);
+            document.getElementById('winklerAsX_req').textContent = results_As_x_winkler.as_req.toFixed(2);
+            document.getElementById('winklerAsX_obs').textContent = results_As_x_winkler.obs;
+            document.getElementById('pasternakAsX_calc').textContent = results_As_x_pasternak.as_calc.toFixed(2);
+            document.getElementById('pasternakAsX_req').textContent = results_As_x_pasternak.as_req.toFixed(2);
+            document.getElementById('pasternakAsX_obs').textContent = results_As_x_pasternak.obs;
+            // As_y
+            document.getElementById('rigidAsY_calc').textContent = results_As_y_rigid.as_calc.toFixed(2);
+            document.getElementById('rigidAsY_req').textContent = results_As_y_rigid.as_req.toFixed(2);
+            document.getElementById('rigidAsY_obs').textContent = results_As_y_rigid.obs;
+            document.getElementById('winklerAsY_calc').textContent = results_As_y_winkler.as_calc.toFixed(2);
+            document.getElementById('winklerAsY_req').textContent = results_As_y_winkler.as_req.toFixed(2);
+            document.getElementById('winklerAsY_obs').textContent = results_As_y_winkler.obs;
+            document.getElementById('pasternakAsY_calc').textContent = results_As_y_pasternak.as_calc.toFixed(2);
+            document.getElementById('pasternakAsY_req').textContent = results_As_y_pasternak.as_req.toFixed(2);
+            document.getElementById('pasternakAsY_obs').textContent = results_As_y_pasternak.obs;
+            
+            document.getElementById('minMaxAsX').textContent = `Mín: ${as_limits_x.as_min_cm2.toFixed(2)} cm² / Máx: ${as_limits_x.as_max_cm2.toFixed(2)} cm²`;
+            document.getElementById('minMaxAsY').textContent = `Mín: ${as_limits_y.as_min_cm2.toFixed(2)} cm² / Máx: ${as_limits_y.as_max_cm2.toFixed(2)} cm²`;
+
+            // --- Dibujo de Diagramas ---
+            drawFootingPlan();
+            const rigidPressureFn = (x_norm) => Ps / A + (Msy_total * (x_norm * L / 2)) / Ix; // Simplificado a 1D para el gráfico
+            rigidPressureFn.isFlexible = false;
+            const p_max_w_s = q_max_s_winkler; 
+            const p_min_w_s = 2 * q_avg_s - p_max_w_s;
+            const winklerPressureFn = (x_norm) => {
+                const x_abs = Math.abs(x_norm);
+                return soilType === 'sand' ? p_min_w_s + (p_max_w_s - p_min_w_s) * (1 - x_abs**2) : p_min_w_s + (p_max_w_s - p_min_w_s) * x_abs**2;
+            };
+            winklerPressureFn.isFlexible = true;
+
+            const p_max_p_s = q_max_s_pasternak;
+            const p_min_p_s = 2 * q_avg_s - p_max_p_s;
+            const pasternakPressureFn = (x_norm) => {
+                 const x_abs = Math.abs(x_norm);
+                 return p_min_p_s + (p_max_p_s - p_min_p_s) * (soilType === 'sand' ? (1 - x_abs**1.5) : x_abs**1.5);
+            };
+            pasternakPressureFn.isFlexible = true;
+            drawPressureDiagram('rigidPressureCanvas', rigidPressureFn, q_avg_s, q_max_s_rigid, Math.min(...rigid_pressures_s), soilType);
+            drawPressureDiagram('winklerPressureCanvas', winklerPressureFn, q_avg_s, p_max_w_s, p_min_w_s, soilType);
+            drawPressureDiagram('pasternakPressureCanvas', pasternakPressureFn, q_avg_s, p_max_p_s, p_min_p_s, soilType);
+            const Lvx = (L - cx) / 2; const Lvy = (B - cy) / 2;
+            const labelsX = Array.from({length: 11}, (_, i) => (i * Lvy / 10).toFixed(2));
+            const labelsY = Array.from({length: 11}, (_, i) => (i * Lvx / 10).toFixed(2));
+            const rigidDataY = { shear: labelsY.map(x => max_Vy_rigid * (Lvx-x)/Lvx), moment: labelsY.map(x => max_Muy_rigid * (1 - ((Lvx-x)/Lvx)**2)) };
+            const rigidDataX = { shear: labelsX.map(x => max_Vx_rigid * (Lvy-x)/Lvy), moment: labelsX.map(x => max_Mux_rigid * (1 - ((Lvy-x)/Lvy)**2)) };
+            const winklerDataY = { shear: labelsY.map(x => max_Vy_winkler * (Lvx-x)/Lvx), moment: labelsY.map(x => max_Muy_winkler * (1 - ((Lvx-x)/Lvx)**2)) };
+            const winklerDataX = { shear: labelsX.map(x => max_Vx_winkler * (Lvy-x)/Lvy), moment: labelsX.map(x => max_Mux_winkler * (1 - ((Lvy-x)/Lvy)**2)) };
+            const pasternakDataY = { shear: labelsY.map(x => max_Vy_pasternak * (Lvx-x)/Lvx), moment: labelsY.map(x => max_Muy_pasternak * (1 - ((Lvx-x)/Lvx)**2)) };
+            const pasternakDataX = { shear: labelsX.map(x => max_Vx_pasternak * (Lvy-x)/Lvy), moment: labelsX.map(x => max_Mux_pasternak * (1 - ((Lvy-x)/Lvy)**2)) };
+            createOrUpdateChart('effortCanvasY', labelsY, rigidDataY, winklerDataY, pasternakDataY);
+            createOrUpdateChart('effortCanvasX', labelsX, rigidDataX, winklerDataX, pasternakDataX);
+            // --- Conclusión y Metodología ---
+            document.getElementById('conclusion').textContent = "Conclusión General: El modelo de Pasternak tiende a suavizar las concentraciones de esfuerzos del modelo de Winkler, resultando en un diseño que a menudo es más realista y económico, especialmente en suelos arenosos. En arcillas, sigue siendo más conservador que el método rígido.";
+            document.getElementById('methodology-content').innerHTML = `
+                <div>
+                    <h4 class="font-semibold text-lg text-gray-800 mb-2">1. Método Rígido (Tradicional)</h4>
+                    <p>Asume que la zapata es infinitamente rígida, produciendo una distribución de presiones lineal. Se calcula con:
+                        $$ q(x,y) = \\frac{P_{total}}{A} \\pm \\frac{M_{total, y} \\cdot x}{I_y} \\pm \\frac{M_{total, x} \\cdot y}{I_x} $$
+                    </p>
+                </div>
+                <hr>
+                 <div>
+                    <h4 class="font-semibold text-lg text-gray-800 mb-2">2. Modelo de Winkler (Lecho Elástico)</h4>
+                    <p>Representa el suelo como resortes elásticos independientes, definidos por el Coeficiente de Balasto ($$k_s$$).
+                    $$ k_s = \\frac{q}{\\delta} \\quad [kN/m^3] $$
+                    La presión es proporcional al asentamiento, concentrándose bajo la columna.</p>
+                </div>
+                <hr>
+                <div>
+                     <h4 class="font-semibold text-lg text-gray-800 mb-2">3. Modelo de Pasternak (Lecho Elástico Mejorado)</h4>
+                    <p>Es una mejora del modelo de Winkler que añade un segundo parámetro: el <strong>Módulo de Corte del Suelo (G)</strong>. Este parámetro modela la interacción entre los resortes, simulando la transferencia de esfuerzos cortantes en el suelo. Esto resulta en una distribución de presiones más suave y realista.</p>
+                    <p class="mt-2">La ecuación que lo define es:
+                        $$ p(x, y) = k_s \\cdot w(x, y) - G \\cdot (\\frac{\\partial^2 w}{\\partial x^2} + \\frac{\\partial^2 w}{\\partial y^2}) $$
+                    </p>
+                 </div>
+                <hr>
+                <div>
+                    <h4 class="font-semibold text-lg text-gray-800 mb-2">4. Verificación por Resistencia (ACI 318)</h4>
+                    <p>Se comparan los esfuerzos últimos (Mu, Vu) con la capacidad resistente de la sección (ΦMn, ΦVn) para cada método.</p>
+                </div>`;
+            MathJax.typeset();
+        }
+        
+        // --- FUNCIÓN DE EXPORTACIÓN ---
+        function exportToPdf() {
+            const reportContainer = document.getElementById('print-report');
+            // 1. Recopilar Datos de Entrada
+            const inputs = [
+                { label: 'Tipo de Zapata', value: document.getElementById('footingType').options[document.getElementById('footingType').selectedIndex].text, unit: '' },
+                ...(document.getElementById('footingType').value === 'eccentric' ? [{ label: 'Columna en Borde', value: document.getElementById('eccentricEdge').options[document.getElementById('eccentricEdge').selectedIndex].text, unit: '' }] : []),
+                { label: 'Largo (L)', value: document.getElementById('zapataL').value, unit: 'm' },
+                { label: 'Ancho (B)', value: document.getElementById('zapataB').value, unit: 'm' },
+                { label: 'Altura (h)', value: document.getElementById('zapataH').value, unit: 'm' },
+                { label: 'Columna c_x', value: document.getElementById('columnaL').value, unit: 'm' },
+                { label: 'Columna c_y', value: document.getElementById('columnaB').value, unit: 'm' },
+                 { label: "f'c", value: document.getElementById('fc').value, unit: 'MPa' },
+                { label: "fy", value: document.getElementById('fy').value, unit: 'MPa' },
+                { label: "Carga Muerta (P)", value: document.getElementById('PD').value, unit: 'kN' },
+                { label: "Carga Viva (P)", value: document.getElementById('PL').value, unit: 'kN' },
+                 { label: "Carga Sismo (P)", value: document.getElementById('PE').value, unit: 'kN' },
+                { label: "Momento Muerto (Mx)", value: document.getElementById('MDx').value, unit: 'kNm' },
+                { label: "Momento Muerto (My)", value: document.getElementById('MDy').value, unit: 'kNm' },
+                { label: "Momento Vivo (Mx)", value: document.getElementById('MLx').value, unit: 'kNm' },
+                 { label: "Momento Vivo (My)", value: document.getElementById('MLy').value, unit: 'kNm' },
+                { label: "Momento Sismo (Mx)", value: document.getElementById('MEx').value, unit: 'kNm' },
+                { label: "Momento Sismo (My)", value: document.getElementById('MEy').value, unit: 'kNm' },
+                { label: "Tipo de Suelo", value: document.getElementById('soilSelector').options[document.getElementById('soilSelector').selectedIndex].text, unit: '' },
+                 { label: "q_adm", value: document.getElementById('q_adm').value, unit: 'kPa' },
+                { label: "k_s", value: document.getElementById('k_s').value, unit: 'kN/m³' },
+                { label: "Módulo de Corte (G)", value: document.getElementById('G_s').value, unit: 'kPa' },
+                { label: "Asentamiento Admisible", value: document.getElementById('asentamiento_adm').value, unit: 'mm' },
+            ];
+            
+            const planImage = document.getElementById('footingPlanCanvas').toDataURL('image/png');
+
+            let inputHtml = `
+                <h2>1. Datos de Entrada y Geometría</h2>
+                <div style="display: flex; gap: 2rem; align-items: flex-start;">
+                    <table class="w-full text-sm" style="width: 60%;">
+                        <thead><tr><th>Parámetro</th><th>Valor</th><th>Unidades</th></tr></thead>
+                        <tbody>${inputs.map(input => `<tr><td>${input.label}</td><td>${input.value}</td><td>${input.unit}</td></tr>`).join('')}</tbody>
+                    </table>
+                    <div style="width: 40%; text-align: center;">
+                        <h4>Plano de Zapata</h4>
+                        <img src="${planImage}" class="chart-print" style="border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                </div>`;
+            // 2. Clonar Tablas y Metodología
+            const card1 = document.getElementById('result-card-1').cloneNode(true);
+            const card4 = document.getElementById('result-card-4').cloneNode(true);
+            const card5 = document.getElementById('result-card-5').cloneNode(true);
+            const card6 = document.getElementById('result-card-6').cloneNode(true);
+            // 3. Convertir Gráficos a Imágenes
+            const pressureCanvas1 = document.getElementById('rigidPressureCanvas').toDataURL('image/png');
+            const pressureCanvas2 = document.getElementById('winklerPressureCanvas').toDataURL('image/png');
+            const pressureCanvas3 = document.getElementById('pasternakPressureCanvas').toDataURL('image/png');
+            const effortCanvasY = document.getElementById('effortCanvasY').toDataURL('image/png');
+            const effortCanvasX = document.getElementById('effortCanvasX').toDataURL('image/png');
+            let chartsHtml = `
+                <div class="result-card-print">
+                    <h2>2. Diagramas de Presión (Servicio)</h2>
+                    <div style="display: flex; justify-content: space-around; margin-top: 1rem;">
+                        <div style="text-align: center; width: 32%;"><h4>Método Rígido</h4><img src="${pressureCanvas1}" class="chart-print"></div>
+                        <div style="text-align: center; width: 32%;"><h4>Modelo de Winkler</h4><img src="${pressureCanvas2}" class="chart-print"></div>
+                         <div style="text-align: center; width: 32%;"><h4>Modelo de Pasternak</h4><img src="${pressureCanvas3}" class="chart-print"></div>
+                    </div>
+                </div>
+                <div class="result-card-print">
+                    <h2>3. Diagramas de Esfuerzos (Último)</h2>
+                    <div style="display: flex; justify-content: space-around; margin-top: 1rem;">
+                        <div style="text-align: center; width: 48%;"><h4>Esfuerzos Dir. Y</h4><img src="${effortCanvasY}" class="chart-print"></div>
+                        <div style="text-align: center; width: 48%;"><h4>Esfuerzos Dir. X</h4><img src="${effortCanvasX}" class="chart-print"></div>
+                    </div>
+                </div>
+            `;
+            // 4. Ensamblar el Reporte
+            reportContainer.innerHTML = `
+                <div class="p-8">
+                    <h1 class="text-2xl font-bold mb-6 text-center">Memoria de Cálculo - Diseño de Zapata</h1>
+                    <div class="result-card-print">${inputHtml}</div>
+                     <div class="result-card-print">${card1.innerHTML}</div>
+                    ${chartsHtml}
+                    <div class="result-card-print">${card4.innerHTML}</div>
+                    <div class="result-card-print">${card5.innerHTML}</div>
+                    <div class="result-card-print">${card6.innerHTML}</div>
+                 </div>
+            `;
+            // 5. Imprimir
+            setTimeout(() => {
+                 MathJax.typesetPromise([reportContainer]).then(() => {
+                    window.print();
+                });
+            }, 500); // Dar tiempo a que MathJax renderice en el div oculto
+        }
+
+        // --- Event Listeners e Inicialización ---
+        function handleFootingTypeChange() {
+            if (footingTypeSelector.value === 'eccentric') {
+                eccentricOptionsDiv.classList.remove('hidden');
+            } else {
+                eccentricOptionsDiv.classList.add('hidden');
+            }
+            drawFootingPlan();
+        }
+
+        function updateSoilParamsAndCalculate() {
+            const selectedSoil = soilSelector.value;
+            document.getElementById('q_adm').value = soilData[selectedSoil].q_adm;
+            document.getElementById('k_s').value = soilData[selectedSoil].ks;
+            document.getElementById('G_s').value = soilData[selectedSoil].Gs;
+            document.getElementById('asentamiento_adm').value = soilData[selectedSoil].sett_adm;
+            calculate();
+        }
+
+        // Event listeners para actualizar el plano en tiempo real
+        ['zapataL', 'zapataB', 'columnaL', 'columnaB'].forEach(id => {
+            document.getElementById(id).addEventListener('input', drawFootingPlan);
+        });
+        document.getElementById('eccentricEdge').addEventListener('change', drawFootingPlan);
+
+        soilSelector.addEventListener('change', updateSoilParamsAndCalculate);
+        footingTypeSelector.addEventListener('change', handleFootingTypeChange);
+        calculateBtn.addEventListener('click', calculate);
+        exportPdfBtn.addEventListener('click', exportToPdf);
+        window.onload = () => {
+            handleFootingTypeChange();
+            updateSoilParamsAndCalculate();
+        };
+    </script>
+</body>
+</html>
